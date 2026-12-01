@@ -66,14 +66,15 @@ struct LTEPanel: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            HStack {
+            LabeledContent("启用 LTE") {
+                if model.busy { ProgressView().controlSize(.small) }
                 Toggle("启用 LTE", isOn: Binding(
                     get: { model.desiredEnabled ?? snapshot.enabled },
                     set: { model.setEnabled($0) }
                 ))
+                .labelsHidden()
                 .toggleStyle(.switch)
                 .disabled(model.busy || !snapshot.installed)
-                if model.busy { ProgressView().controlSize(.small) }
             }
 
             Divider()
@@ -158,6 +159,7 @@ struct LTEPanel: View {
             .foregroundStyle(.secondary)
         }
         .font(.callout)
+        .labeledContentStyle(PanelRowStyle())
     }
 
     private var actions: some View {
@@ -175,6 +177,7 @@ struct LTEPanel: View {
         } label: {
             Label("更多选项", systemImage: "ellipsis.circle").labelStyle(.iconOnly)
         }
+        .menuIndicator(.hidden)
         .fixedSize()
         .help("更多选项")
     }
@@ -202,6 +205,16 @@ struct LTEPanel: View {
     private func detailRow(_ title: String, _ value: String) -> some View {
         LabeledContent(title) {
             Text(value).textSelection(.enabled).foregroundStyle(.secondary)
+        }
+    }
+}
+
+private struct PanelRowStyle: LabeledContentStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack {
+            configuration.label
+            Spacer()
+            HStack { configuration.content }
         }
     }
 }
