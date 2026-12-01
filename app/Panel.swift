@@ -2,6 +2,7 @@
 import SwiftUI
 
 struct LTEPanel: View {
+    static let width: CGFloat = 338
     private static let statusGreen = Color(red: 0.10, green: 0.71, blue: 0.40)
 
     @ObservedObject var model: AppModel
@@ -32,13 +33,11 @@ struct LTEPanel: View {
     }
 
     var body: some View {
-        ViewThatFits(in: .vertical) {
-            content.fixedSize(horizontal: false, vertical: true)
-            ScrollView { content }
-        }
-        .frame(maxHeight: 580)
-        .padding()
-        .frame(width: 338)
+        content
+            .padding()
+            .frame(width: Self.width)
+            // The menu bar host initially measures the panel with almost no height.
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private var content: some View {
@@ -170,17 +169,20 @@ struct LTEPanel: View {
             }
 
             DisclosureGroup("更多信息", isExpanded: $details) {
-                VStack(spacing: 6) {
-                    detailRow("IPv4", snapshot.ipv4 ?? "—")
-                    detailRow("运营商代码", snapshot.providerId ?? "—")
-                    detailRow("网络计费", metering)
-                    detailRow("连接时间", snapshot.connectedAt.map { $0.formatted(date: .omitted, time: .shortened) } ?? "—")
-                    detailRow("联网检查", snapshot.lteHealthy.map { $0 ? "最近一次通过" : "未通过" } ?? "尚未检查")
-                    Text("流量取自 LTE 接口统计，包含后台检测。")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                ScrollView {
+                    VStack(spacing: 6) {
+                        detailRow("IPv4", snapshot.ipv4 ?? "—")
+                        detailRow("运营商代码", snapshot.providerId ?? "—")
+                        detailRow("网络计费", metering)
+                        detailRow("连接时间", snapshot.connectedAt.map { $0.formatted(date: .omitted, time: .shortened) } ?? "—")
+                        detailRow("联网检查", snapshot.lteHealthy.map { $0 ? "最近一次通过" : "未通过" } ?? "尚未检查")
+                        Text("流量取自 LTE 接口统计，包含后台检测。")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
                 }
+                .frame(height: 124)
                 .padding(.top, 6)
             }
             .padding(.horizontal, 12)

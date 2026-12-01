@@ -132,6 +132,16 @@ if let index = arguments.firstIndex(of:"--render-update-preview"), arguments.cou
     } catch { fputs("Login unregistration failed: \(error.localizedDescription)\n",stderr);exit(1) }
 } else if arguments.contains("--login-status") {
     print("LOGIN_STATUS \(SMAppService.mainApp.status.rawValue)")
+} else if arguments.contains("--self-test-panel-layout") {
+    NSApplication.shared.setActivationPolicy(.prohibited)
+    let controller = NSHostingController(rootView: LTEPanel(model: AppModel()))
+    let initialSize = controller.sizeThatFits(in: CGSize(width: LTEPanel.width, height: 32))
+    let idealSize = controller.sizeThatFits(in: CGSize(width: LTEPanel.width, height: 1000))
+    guard initialSize.height >= 400, initialSize == idealSize else {
+        fputs("FAIL: menu panel reports \(initialSize) at first layout versus \(idealSize) at full layout\n", stderr)
+        exit(1)
+    }
+    print("PASS: menu panel reports full content size \(initialSize) on first layout")
 } else if arguments.contains("--self-test") {
     runModelChecks()
 } else if let index = arguments.firstIndex(of: "--snapshot"), arguments.count>index+1 {

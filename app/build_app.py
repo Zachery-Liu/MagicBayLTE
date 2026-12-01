@@ -55,12 +55,13 @@ def main():
         shutil.copyfile(ROOT/source, contents/'Resources/Licenses'/target)
     info={'CFBundleName':'Magic Bay LTE','CFBundleDisplayName':'Magic Bay LTE',
           'CFBundleIdentifier':'local.magicbay.lte.menu','CFBundleExecutable':'Magic Bay LTE',
-          'CFBundlePackageType':'APPL','CFBundleShortVersionString':'1.4.6','CFBundleVersion':'15',
+          'CFBundlePackageType':'APPL','CFBundleShortVersionString':'1.4.7','CFBundleVersion':'16',
           'CFBundleIconFile':'AppIcon','LSUIElement':True,'LSMinimumSystemVersion':'13.0',
           'NSHighResolutionCapable':True,'NSPrincipalClass':'NSApplication'}
     (contents/'Info.plist').write_bytes(plistlib.dumps(info))
     run(['/usr/bin/codesign','--force','--sign','-','--identifier',info['CFBundleIdentifier'],str(APP)])
     run([str(contents/'MacOS/Magic Bay LTE'),'--self-test'])
+    run([str(contents/'MacOS/Magic Bay LTE'),'--self-test-panel-layout'])
     sources=['Bridging.h','Telemetry.h','Telemetry.c',
              'Models.swift','AppModel.swift','Panel.swift','GitHubMark.swift','About.swift',
              'UpdateCore.swift','Updater.swift','main.swift','make_icon.swift','build_app.py','Assets/GitHubMark.svg','Assets/LICENSE-Octicons.txt']
