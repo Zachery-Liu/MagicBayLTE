@@ -33,6 +33,7 @@ struct SoftCard<Content: View>: View {
 }
 struct LTEPanel: View {
     @ObservedObject var model: AppModel
+    @ObservedObject var updates = UpdateModel.shared
     @State private var details=false
     private var s: Snapshot { model.snapshot }
     private var tint: Color { s.connected ? cellularGreen : .secondary }
@@ -75,6 +76,7 @@ struct LTEPanel: View {
                     Button("打开 LTE 日志") { model.openLogs() }
                     Toggle("登录时显示图标",isOn:Binding(get:{model.loginEnabled},set:{model.setLogin($0)}))
                     Divider()
+                    Button(updates.hasUpdate ? "有可用更新…" : "检查更新…") { updates.show() }
                     Button("关于与开源许可证") { AboutWindow.show() }
                     Button("退出 Magic Bay LTE") { NSApplication.shared.terminate(nil) }
                 } label: { Image(systemName:"ellipsis.circle").font(.system(size:18)).frame(width:28,height:28) }
@@ -82,6 +84,17 @@ struct LTEPanel: View {
             }.padding(.horizontal,22).padding(.top,20).padding(.bottom,17)
             ScrollView {
                 VStack(spacing:11) {
+                    if let release = updates.release {
+                        Button { updates.show(checkNow:false) } label: {
+                            HStack(spacing:9) {
+                                Image(systemName:"arrow.down.circle")
+                                Text("新版本 \(release.version) 可用").font(.system(size:12,weight:.medium))
+                                Spacer()
+                                Image(systemName:"chevron.right").font(.system(size:10,weight:.semibold))
+                            }.foregroundStyle(cellularGreen).padding(12)
+                                .background(cellularGreen.opacity(0.08),in:RoundedRectangle(cornerRadius:14))
+                        }.buttonStyle(.plain)
+                    }
                     SoftCard {
                         HStack(spacing:14) {
                             ZStack {
@@ -186,7 +199,7 @@ struct LTEPanel: View {
                     .help("在 GitHub 查看 MagicBayLTE 项目")
                     .accessibilityLabel("GitHub · ZacheryLiu，打开 MagicBayLTE 仓库")
             }.foregroundStyle(.tertiary).padding(.horizontal,23).padding(.vertical,13)
-        }.frame(width:376,height:680).background(.ultraThinMaterial).accentColor(cellularGreen)
+        }.frame(width:376,height:680).accentColor(cellularGreen)
     }
     private func detailRow(_ name: String,_ value: String) -> some View {
         HStack { Text(name);Spacer();Text(value).textSelection(.enabled) }.font(.system(size:11))

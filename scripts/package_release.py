@@ -13,7 +13,7 @@ import tempfile
 import xml.etree.ElementTree as ET
 
 BASE = Path(__file__).resolve().parents[1]
-VERSION = '1.4.3'
+VERSION = '1.4.4'
 IDENTIFIER = 'io.github.zachery-liu.magicbaylte'
 RUNTIME = ('lte_auto.py', 'failover_policy.py', 'magicbay_lte_managed',
            'lte_helper.py', 'network_events.py', 'magicbay_network_watch', 'lte_service.py',
@@ -31,8 +31,8 @@ def public_files():
     names = ['README.md', 'LICENSE', 'NOTICE', 'CHANGELOG.md',
              'CONTRIBUTING.md', '.gitignore', '.gitattributes']
     for pattern in ('backend/*.py', 'engine/*.h', 'engine/*.c', 'engine/*.py',
-                    'tools/*.py', 'tests/*.py', 'tests/*.c', 'app/*.swift',
-                    'app/*.h', 'app/*.c', 'app/*.py',
+                    'tools/*.py', 'tests/*.py', 'tests/*.c', 'tests/*.swift', 'app/*.swift',
+                    'app/*.h', 'app/*.c', 'app/*.m', 'app/*.py',
                     'app/Assets/*', 'scripts/*.py', 'packaging/scripts/*',
                     'packaging/*.py', 'docs/*.md', 'third_party/*', 'licenses/*',
                     'third_party/cellular/LICENSE', 'third_party/cellular/UPSTREAM.json',
@@ -52,6 +52,9 @@ def verify():
     for name, sha in app_manifest['sha256'].items():
         if digest(BASE / 'app' / name) != sha:
             raise RuntimeError('Stale app build: ' + name)
+    for name, sha in app_manifest['test_sha256'].items():
+        if digest(BASE / name) != sha:
+            raise RuntimeError('Stale app tests: ' + name)
     app = BASE / 'build/app/Magic Bay LTE.app'
     for name, sha in app_manifest['legal_sha256'].items():
         if digest(BASE / name) != sha or digest(app / 'Contents/Resources/Licenses' / app_manifest['legal_files'][name]) != sha:

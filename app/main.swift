@@ -19,10 +19,13 @@ import ServiceManagement
         item.button?.setAccessibilityLabel("Magic Bay LTE 蜂窝网络")
         popover.behavior = .transient
         popover.animates = true
-        popover.contentViewController = NSHostingController(rootView: LTEPanel(model: model))
+        popover.contentViewController = glassSurface(
+            LTEPanel(model:model),fallback:.ultraThinMaterial,cornerRadius:24
+        ).controller
         popover.contentSize = NSSize(width: 376, height: 680)
         observation = model.$snapshot.sink { [weak self] value in self?.updateIcon(value) }
         model.begin()
+        UpdateModel.shared.begin()
         if CommandLine.arguments.contains("--show") {
             DispatchQueue.main.asyncAfter(deadline: .now()+0.8) { self.showPopover() }
         }
@@ -84,7 +87,7 @@ import ServiceManagement
         if value == .warning { model.snapshot.detail = "模块暂未就绪，后台正在间隔重试" }
         if value == .disabled { model.snapshot.dataConnected=false;model.snapshot.detail="模块已接入，LTE 未启用" }
     }
-    let view = NSHostingView(rootView: LTEPanel(model: model))
+    let view = NSHostingView(rootView: LTEPanel(model: model).background(.ultraThinMaterial))
     view.frame = NSRect(x: 0,y: 0,width: 376,height: 680)
     let window = NSWindow(contentRect: view.frame, styleMask: [.borderless], backing: .buffered, defer: false)
     window.contentView = view
@@ -100,7 +103,45 @@ import ServiceManagement
 
 MainActor.assumeIsolated {
 let arguments = CommandLine.arguments
-if let index = arguments.firstIndex(of:"--render-about-preview"), arguments.count > index+1 {
+if arguments.contains("--self-test-glass") {
+    let app = NSApplication.shared
+    app.setActivationPolicy(.prohibited)
+    let surface = glassSurface(Text("Magic Bay LTE").frame(width:376,height:280),
+                               fallback:.ultraThinMaterial,cornerRadius:24)
+    let window = NSWindow(contentRect:NSRect(x:0,y:0,width:376,height:280),
+                          styleMask:[.borderless],backing:.buffered,defer:false)
+    window.contentViewController = surface.controller
+    window.layoutIfNeeded()
+    surface.controller.view.layoutSubtreeIfNeeded()
+    if #available(macOS 26, *) {
+        precondition(surface.isGlass)
+        precondition(NSStringFromClass(type(of:surface.controller.view)) == "NSGlassEffectView")
+        guard let content = surface.controller.children.first?.view else { fatalError("Missing glass content") }
+        precondition(content.isDescendant(of:surface.controller.view) && !content.bounds.isEmpty)
+        print("PASS: native AppKit Liquid Glass and hosted content layout")
+    } else {
+        precondition(!surface.isGlass)
+        print("PASS: system material fallback")
+    }
+} else if let index = arguments.firstIndex(of:"--render-update-preview"), arguments.count > index+1 {
+    let app = NSApplication.shared
+    app.setActivationPolicy(.prohibited)
+    let defaults = UserDefaults(suiteName:"MagicBayLTE.UpdatePreview")!
+    let model = UpdateModel(defaults:defaults)
+    if arguments.contains("available") {
+        model.release = UpdateRelease(version:ReleaseVersion("1.5.0")!,page:ReleaseClient.releasesPage,
+            package:ReleaseClient.releasesPage,notes:"更新说明\n\n• 优化连接状态显示\n• 改进模块识别\n• 修复已知问题")
+        model.message = "发现新版本 1.5.0"
+    } else { model.message = "已是最新正式版本。" }
+    let view = NSHostingView(rootView:UpdateView(model:model).background(.regularMaterial))
+    view.frame = NSRect(origin:.zero,size:view.fittingSize)
+    let window = NSWindow(contentRect:view.frame,styleMask:[.borderless],backing:.buffered,defer:false)
+    window.contentView = view
+    window.layoutIfNeeded(); view.layoutSubtreeIfNeeded()
+    guard let bitmap = view.bitmapImageRepForCachingDisplay(in:view.bounds) else { fatalError("No bitmap") }
+    view.cacheDisplay(in:view.bounds,to:bitmap)
+    try! bitmap.representation(using:.png,properties:[:])!.write(to:URL(fileURLWithPath:arguments[index+1]))
+} else if let index = arguments.firstIndex(of:"--render-about-preview"), arguments.count > index+1 {
     let app = NSApplication.shared
     app.setActivationPolicy(.prohibited)
     let view = NSHostingView(rootView:AboutView())

@@ -19,6 +19,8 @@ python3 scripts/verify_release.py
 
 菜单栏应用生成于 `build/app/Magic Bay LTE.app`。源码目录不存放编译产物；全部中间文件、依赖解压目录和缓存位于 `build/`，发行文件位于 `dist/`。目录职责见 [项目结构](PROJECT_STRUCTURE.md)。
 
+应用构建同时运行 `tests/test_updates.swift`，使用 URLProtocol 模拟 GitHub 响应，验证版本比较、正式版筛选、更新缓存、每日检查与错误处理；离线构建不会访问 GitHub。
+
 验证已有发行版本时，可指定独立输出目录，避免覆盖本地准备上传的文件：
 
 ```sh
