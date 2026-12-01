@@ -2,6 +2,8 @@
 import SwiftUI
 
 struct LTEPanel: View {
+    private static let statusGreen = Color(red: 0.10, green: 0.71, blue: 0.40)
+
     @ObservedObject var model: AppModel
     @ObservedObject var updates = UpdateModel.shared
     @State private var details = false
@@ -34,23 +36,26 @@ struct LTEPanel: View {
             content.fixedSize(horizontal: false, vertical: true)
             ScrollView { content }
         }
-        .frame(maxHeight: 560)
+        .frame(maxHeight: 580)
         .padding()
-        .frame(width: 320)
+        .frame(width: 338)
     }
 
     private var content: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("Magic Bay LTE").font(.headline)
+                Text("Magic Bay LTE").font(.system(.title3, design: .rounded).bold())
                 Spacer()
                 Button { model.refresh() } label: {
                     Label("刷新 LTE 状态", systemImage: "arrow.clockwise")
                         .labelStyle(.iconOnly)
+                        .frame(width: 24, height: 24)
                 }
+                .buttonStyle(.borderless)
                 .help("刷新 LTE 状态")
                 actions
             }
+            .padding(.horizontal, 12)
 
             if let release = updates.release {
                 Button { updates.show(checkNow: false) } label: {
@@ -59,15 +64,22 @@ struct LTEPanel: View {
             }
 
             GroupBox {
-                HStack(spacing: 8) {
+                HStack(spacing: 10) {
                     Image(nsImage: cellularIcon(snapshot))
                         .resizable()
                         .scaledToFit()
-                        .frame(width: 28, height: 23)
-                        .foregroundStyle(snapshot.connected ? Color.green : Color.secondary)
+                        .frame(width: 23, height: 19)
+                        .foregroundStyle(.white)
+                        .frame(width: 38, height: 38)
+                        .background {
+                            let color = snapshot.connected ? Self.statusGreen : Color.secondary
+                            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                .fill(.linearGradient(colors: [color.opacity(0.76), color],
+                                                      startPoint: .topLeading, endPoint: .bottomTrailing))
+                        }
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(statusTitle).font(.headline)
+                        Text(statusTitle).font(.title3.weight(.semibold))
                         Text(model.busy ? "正在更新连接设置" : snapshot.detail)
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
@@ -86,18 +98,21 @@ struct LTEPanel: View {
                     ))
                     .labelsHidden()
                     .toggleStyle(.switch)
+                    .tint(Self.statusGreen)
                     .disabled(model.busy || !snapshot.installed)
                 }
             }
 
             GroupBox {
-                VStack(spacing: 6) {
-                    statusRow("模块", "cable.connector", snapshot.moduleText)
-                    statusRow("SIM 卡", "simcard", snapshot.simText)
+                VStack(spacing: 8) {
+                    statusRow("模块", "cable.connector", snapshot.moduleText,
+                              confirmed: snapshot.modulePresent == true && snapshot.mode != .recovery)
+                    statusRow("SIM 卡", "simcard", snapshot.simText,
+                              confirmed: snapshot.simState == 1 && snapshot.enabled)
                     Divider()
                     statusRow("运营商", "antenna.radiowaves.left.and.right", snapshot.carrierText)
                     statusRow("网络", "cellularbars", network)
-                    statusRow("数据连接", "link", snapshot.dataText)
+                    statusRow("数据连接", "link", snapshot.dataText, confirmed: snapshot.dataConnected)
                 }
             }
 
@@ -106,12 +121,14 @@ struct LTEPanel: View {
                     LabeledContent {
                         Text(signal).monospacedDigit().foregroundStyle(.secondary)
                         Image(nsImage: cellularIcon(snapshot))
+                            .foregroundStyle(snapshot.connected ? Self.statusGreen : Color.secondary)
                             .accessibilityLabel("蜂窝信号 \(snapshot.litBars) 格，共 4 格")
                         Button(model.signalBusy ? "检测中…" : "检测") { model.detectSignal() }
                             .disabled(model.signalBusy || !snapshot.enabled || !snapshot.modemAvailable || snapshot.modulePresent != true)
                             .help("立即检测 LTE 信号")
                     } label: {
                         Label("信号", systemImage: "waveform")
+                            .labelStyle(PanelIconLabelStyle())
                     }
 
                     HStack {
@@ -125,12 +142,16 @@ struct LTEPanel: View {
                     }
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+                    .padding(.leading, PanelIconLabelStyle.titleInset)
                     .accessibilityHidden(!snapshot.enabled)
                 }
             }
 
             VStack(alignment: .leading, spacing: 6) {
-                Text("本次 LTE 流量").font(.headline)
+                Text("本次 LTE 流量")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .padding(.leading, 12)
                 GroupBox {
                     HStack(alignment: .top, spacing: 12) {
                         traffic("下载", "arrow.down", snapshot.received, snapshot.downloadRate)
@@ -145,6 +166,7 @@ struct LTEPanel: View {
                 Text(notice)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 12)
             }
 
             DisclosureGroup("更多信息", isExpanded: $details) {
@@ -161,10 +183,13 @@ struct LTEPanel: View {
                 }
                 .padding(.top, 6)
             }
-
-            Divider()
+            .padding(.horizontal, 12)
 
             HStack {
+                Circle()
+                    .fill(snapshot.mode == .warning ? Color.orange : Color.secondary.opacity(0.5))
+                    .frame(width: 4, height: 4)
+                    .accessibilityHidden(true)
                 if let updated = snapshot.updated {
                     Text("状态更新于 \(updated, style: .relative)前")
                 } else {
@@ -182,9 +207,12 @@ struct LTEPanel: View {
             }
             .font(.footnote)
             .foregroundStyle(.secondary)
+            .padding(.horizontal, 12)
+            .padding(.top, 2)
         }
         .font(.callout)
         .labeledContentStyle(PanelRowStyle())
+        .groupBoxStyle(PanelCardStyle())
     }
 
     private var actions: some View {
@@ -200,18 +228,24 @@ struct LTEPanel: View {
             Button("关于与开源许可证") { AboutWindow.show() }
             Button("退出 Magic Bay LTE") { NSApplication.shared.terminate(nil) }
         } label: {
-            Label("更多选项", systemImage: "ellipsis.circle").labelStyle(.iconOnly)
+            Label("更多选项", systemImage: "ellipsis.circle")
+                .labelStyle(.iconOnly)
+                .frame(width: 24, height: 24)
         }
+        .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
         .help("更多选项")
     }
 
-    private func statusRow(_ title: String, _ symbol: String, _ value: String) -> some View {
+    private func statusRow(_ title: String, _ symbol: String, _ value: String, confirmed: Bool = false) -> some View {
         LabeledContent {
-            Text(value).foregroundStyle(.secondary)
+            if confirmed {
+                Circle().fill(Self.statusGreen).frame(width: 4, height: 4).accessibilityHidden(true)
+            }
+            Text(value).foregroundStyle(confirmed ? Self.statusGreen : Color.secondary)
         } label: {
-            Label(title, systemImage: symbol)
+            Label(title, systemImage: symbol).labelStyle(PanelIconLabelStyle())
         }
     }
 
@@ -220,7 +254,7 @@ struct LTEPanel: View {
             Label(title, systemImage: symbol)
                 .foregroundStyle(.secondary)
             Text(readableBytes(bytes))
-                .font(.title3)
+                .font(.system(.title2, design: .rounded).weight(.semibold))
                 .monospacedDigit()
             Text(bytes == nil ? "—" : "\(readableBytes(UInt64(max(0, rate))))/s")
                 .font(.footnote)
@@ -244,5 +278,35 @@ private struct PanelRowStyle: LabeledContentStyle {
             Spacer()
             HStack { configuration.content }
         }
+    }
+}
+
+private struct PanelIconLabelStyle: LabelStyle {
+    private static let iconWidth: CGFloat = 18
+    private static let spacing: CGFloat = 8
+    static let titleInset = iconWidth + spacing
+
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: Self.spacing) {
+            configuration.icon
+                .foregroundStyle(.secondary)
+                .frame(width: Self.iconWidth)
+            configuration.title
+        }
+    }
+}
+
+private struct PanelCardStyle: GroupBoxStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.content
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(.primary.opacity(0.04))
+                    .allowsHitTesting(false)
+            }
     }
 }
