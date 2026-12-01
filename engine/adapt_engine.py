@@ -199,7 +199,11 @@ a=s.index('static int wait_for(')
 b=s.index('static int send_query(',a)
 s=s[:a]+'#include "magicbay_session.h"\n\n'+s[b:]
 replace('        printf("MBIM_OPEN NU A REUȃ�IT\\n");\n        goto cleanup;',
-        '        mb_log("MBIM OPEN not ready: result=%d status=%u wire_tid=%u", r, r>=16 ? le32(resp+12) : 0xffffffffu, mb_wire_tid(500));\n        goto mb_close_session;')
+        '''        mb_log("MBIM OPEN not ready: result=%d status=%u wire_tid=%u", r, r>=16 ? le32(resp+12) : 0xffffffffu, mb_wire_tid(500));
+        if (control_only && !data_claimed && !bridge_stop &&
+            (r==LIBUSB_ERROR_PIPE || r==LIBUSB_ERROR_TIMEOUT))
+            puts("MB_AUTO_OPEN_NEEDS_USB_PREPARATION");
+        goto mb_close_session;''')
 replace('    mb_shutting_down = 1;\n    /* CLOSE TID 599 */',
         'mb_close_session: ;\n    mb_shutting_down = 1;\n    /* CLOSE TID 599 */')
 replace('    cellular_milestone("preflight begin");', '''    /* OPEN success alone does not mean Subscriber Ready has completed. */
@@ -236,12 +240,15 @@ replace('mb_close_session: ;', '''mb_close_session: ;
     mbm_export(0);
 #endif''')
 
-# A monitoring session needs IF0 only. Do not fail module registration on an
-# unnecessary IF1 alternate-setting/NTB transaction while firmware is booting.
+# Most monitoring sessions only need IF0. Some modules stall OPEN until their
+# USB data interface is initialized once. The supervisor may request just this
+# USB setup for a fresh monitor; this never enters MBIM data activation.
 replace('    int r;\n\n    if (libusb_init(&ctx)', '''    int r;
     int data_claimed=0,control_only=0;
+    int prepare_data_usb=0;
 #ifdef MAGICBAY_MANAGED
     control_only=getenv("MAGICBAY_MONITOR_ONLY")!=NULL;
+    prepare_data_usb=control_only && getenv("MAGICBAY_PREPARE_DATA_USB")!=NULL;
 #endif
 
     if (libusb_init(&ctx)''')
@@ -251,10 +258,25 @@ data_setup=s[a:b]
 assert data_setup.count('    if (r != 0) goto rel12;')==1
 data_setup=data_setup.replace('    if (r != 0) goto rel12;',
     '    if (r != 0) goto rel12;\n    data_claimed=1;')
-s=s[:a]+'''    if (control_only) {
+initial_start=data_setup.index('    r = libusb_set_interface_alt_setting(h, IF_DATA, 1);')
+initial_end=data_setup.index('    r = libusb_set_interface_alt_setting(h, IF_DATA, 0);')
+data_setup=(data_setup[:initial_start] + '    if (!control_only) {\n' +
+            '\n'.join('    '+line for line in data_setup[initial_start:initial_end].splitlines()) +
+            '\n    }\n' + data_setup[initial_end:])
+s=s[:a]+'''    if (control_only && !prepare_data_usb) {
         mb_log("control-only initialization: IF0 only; IF1 and NTB untouched");
     } else {
+        if (prepare_data_usb) mb_log("control-only OPEN workaround: preparing IF1 USB settings");
 '''+data_setup+'    }\n\n'+s[b:]
+replace('    cellular_milestone("MBIM OPEN complete");', '''    cellular_milestone("MBIM OPEN complete");
+    if (prepare_data_usb) {
+        /* Control-only operation owns no data pipes after OPEN. */
+        r=libusb_set_interface_alt_setting(h,IF_DATA,0);
+        if (!r) r=libusb_release_interface(h,IF_DATA);
+        if (r) goto mb_close_session;
+        data_claimed=0;
+        mb_log("IF1 back to idle and released; continuing on IF0 only");
+    }''')
 replace('''cleanup:
     libusb_set_interface_alt_setting(h, IF_DATA, 0);
     libusb_release_interface(h, IF_DATA);''','''cleanup:

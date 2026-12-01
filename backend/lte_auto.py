@@ -239,6 +239,10 @@ def proxy_compatibility(own_interface=None):
         connection.close()
 
 
+class USBPreparationNeeded(RuntimeError):
+    pass
+
+
 class Engine:
     def __init__(self):
         self.process = None
@@ -256,6 +260,15 @@ class Engine:
         return bool(self.info and self.info.get('mode')=='monitor')
 
     def start(self, monitor=False):
+        try:
+            self._start(monitor)
+        except USBPreparationNeeded:
+            if not self.close() or STOP:
+                raise
+            log('MBIM OPEN stalled; retrying control-only with USB data-interface preparation')
+            self._start(monitor=True, prepare_data_usb=True)
+
+    def _start(self, monitor, prepare_data_usb=False):
         reader, self.writer = os.pipe()
         directory = BASE/'logs'
         directory.mkdir(mode=0o700, exist_ok=True)
@@ -263,7 +276,9 @@ class Engine:
         self.log_path = directory/('managed-'+stamp+'.log')
         environment=dict(os.environ)
         environment.pop('MAGICBAY_MONITOR_ONLY',None)
+        environment.pop('MAGICBAY_PREPARE_DATA_USB',None)
         if monitor: environment['MAGICBAY_MONITOR_ONLY']='1'
+        if prepare_data_usb: environment['MAGICBAY_PREPARE_DATA_USB']='1'
         try:
             with private_output(self.log_path) as output:
                 self.process = subprocess.Popen([str(ENGINE)], stdout=output, stderr=subprocess.STDOUT,
@@ -284,7 +299,11 @@ class Engine:
                     raise RuntimeError('LTE data session is not confirmed inactive')
                 return
             time.sleep(0.25)
-        raise RuntimeError('LTE standby interface failed to start; see '+str(self.log_path))
+        message='LTE standby interface failed to start; see '+str(self.log_path)
+        if (monitor and not prepare_data_usb and not STOP and
+                'MB_AUTO_OPEN_NEEDS_USB_PREPARATION' in self.log_path.read_text(errors='replace').splitlines()):
+            raise USBPreparationNeeded(message)
+        raise RuntimeError(message)
 
     def switch(self, active):
         if not self.process or self.process.poll() is not None:
