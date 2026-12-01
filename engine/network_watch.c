@@ -11,7 +11,15 @@
 
 static int self_test;
 static CFStringRef test_key;
-static unsigned modem_count;
+static CFMutableDictionaryRef modems;
+
+static int recovery_mode(io_service_t device)
+{
+    CFTypeRef name=IORegistryEntryCreateCFProperty(device,CFSTR("USB Product Name"),NULL,0);
+    int recovery=name && CFEqual(name,CFSTR("QHSUSB__BULK"));
+    if (name) CFRelease(name);
+    return recovery;
+}
 
 /* Match the same compatibility service that libusb opens, not a serial number.
  * The parent observes these events without claiming USB or issuing MBIM commands. */
@@ -36,20 +44,37 @@ static void modem_changed(void *context,io_iterator_t iterator)
     int added=context!=NULL,changed=0;
     io_service_t device;
     while ((device=IOIteratorNext(iterator))) {
+        uint64_t id;
+        if (IORegistryEntryGetRegistryEntryID(device,&id)==KERN_SUCCESS) {
+            CFNumberRef key=CFNumberCreate(NULL,kCFNumberSInt64Type,&id);
+            if (key) {
+                if (added) CFDictionarySetValue(modems,key,recovery_mode(device) ? kCFBooleanTrue : kCFBooleanFalse);
+                else CFDictionaryRemoveValue(modems,key);
+                CFRelease(key);
+                changed=1;
+            }
+        }
         IOObjectRelease(device);
-        if (added) modem_count++;
-        else if (modem_count) modem_count--;
-        changed=1;
     }
     /* Emit even if rapid re-enumeration leaves final presence unchanged: the
      * old libusb handle is still invalid and the supervisor must replace it. */
-    if (changed) puts(modem_count ? "MODEM_PRESENT" : "MODEM_ABSENT");
+    if (changed) {
+        if (CFDictionaryContainsValue(modems,kCFBooleanFalse)) puts("MODEM_PRESENT");
+        else if (CFDictionaryGetCount(modems)) puts("MODEM_RECOVERY");
+        else puts("MODEM_ABSENT");
+    }
 }
 
 static void watch_modem(void)
 {
     IONotificationPortRef port=IONotificationPortCreate(kIOMainPortDefault);
     if (!port) return;
+    modems=CFDictionaryCreateMutable(NULL,0,&kCFTypeDictionaryKeyCallBacks,&kCFTypeDictionaryValueCallBacks);
+    if (!modems) {
+        IONotificationPortDestroy(port);
+        puts("MODEM_OBSERVER_UNAVAILABLE");
+        return;
+    }
     IONotificationPortSetDispatchQueue(port,dispatch_get_main_queue());
     io_iterator_t removed=IO_OBJECT_NULL,added=IO_OBJECT_NULL;
     CFMutableDictionaryRef match=modem_match();
@@ -62,12 +87,13 @@ static void watch_modem(void)
     if (!match || IOServiceAddMatchingNotification(port,kIOFirstMatchNotification,
             match,modem_changed,(void *)1,&added)!=KERN_SUCCESS) goto failed;
     modem_changed((void *)1,added);
-    if (!modem_count) puts("MODEM_ABSENT");
+    if (!CFDictionaryGetCount(modems)) puts("MODEM_ABSENT");
     return; /* Port and iterators live until this parent-owned process exits. */
 failed:
     if (removed) IOObjectRelease(removed);
     if (added) IOObjectRelease(added);
     IONotificationPortDestroy(port);
+    CFRelease(modems);
     puts("MODEM_OBSERVER_UNAVAILABLE");
 }
 

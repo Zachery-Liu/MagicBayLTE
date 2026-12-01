@@ -43,6 +43,51 @@ replace('    if (libusb_init(&ctx) != 0)\n        return 1;', '    if (libusb_in
 replace('        printf("EM7455 nu a fost gă�sit\\n");\n        return 1;', '        fprintf(stderr, "Lenovo Magic Bay LTE 17ef:7240 not found\\n");\n        libusb_exit(ctx);\n        return 1;')
 replace('CLAIM IF12:', 'CLAIM IF0:')
 replace('CLAIM IF13:', 'CLAIM IF1:')
+# The recovery USB personality shares Lenovo's VID/PID but has no MBIM IF0.
+# Check descriptors before opening the device; a failed Darwin claim can try to
+# set the USB configuration, which is unnecessary in this personality.
+replace('int main(void)', '''static libusb_device_handle *mb_open_modem(libusb_context *ctx)
+{
+    libusb_device **devices=NULL;
+    ssize_t count=libusb_get_device_list(ctx,&devices);
+    if (count<0) return NULL;
+    libusb_device_handle *handle=NULL;
+    for (ssize_t i=0;i<count && !handle;i++) {
+        struct libusb_device_descriptor device;
+        if (libusb_get_device_descriptor(devices[i],&device) ||
+            device.idVendor!=VID || device.idProduct!=PID) continue;
+        struct libusb_config_descriptor *config=NULL;
+        int result=libusb_get_active_config_descriptor(devices[i],&config);
+        if (result==LIBUSB_ERROR_NOT_FOUND)
+            result=libusb_get_config_descriptor(devices[i],0,&config);
+        if (result) {
+            mb_log("cannot read USB configuration: %s",libusb_error_name(result));
+            continue;
+        }
+        int mbim=0;
+        for (uint8_t j=0;j<config->bNumInterfaces;j++) {
+            const struct libusb_interface *interface=&config->interface[j];
+            for (int k=0;k<interface->num_altsetting;k++) {
+                const struct libusb_interface_descriptor *alt=&interface->altsetting[k];
+                if (alt->bInterfaceNumber==IF_CTRL && alt->bInterfaceClass==LIBUSB_CLASS_COMM &&
+                    alt->bInterfaceSubClass==0x0e) mbim=1;
+            }
+        }
+        libusb_free_config_descriptor(config);
+        if (!mbim) {
+            mb_log("Lenovo USB device does not expose its MBIM control interface; await normal USB mode");
+            continue;
+        }
+        result=libusb_open(devices[i],&handle);
+        if (result) mb_log("cannot open MBIM USB device: %s",libusb_error_name(result));
+    }
+    libusb_free_device_list(devices,1);
+    return handle;
+}
+
+int main(void)''')
+replace('libusb_open_device_with_vid_pid(ctx, VID, PID)', 'mb_open_modem(ctx)')
+replace('Lenovo Magic Bay LTE 17ef:7240 not found', 'No accessible Lenovo Magic Bay LTE MBIM device (17ef:7240)')
 # Preserve the previously working alt-setting sequence, but check every result.
 replace('    libusb_set_interface_alt_setting(h, IF_DATA, 1);\n    usleep(20000);\n    libusb_set_interface_alt_setting(h, IF_DATA, 0);', '    r = libusb_set_interface_alt_setting(h, IF_DATA, 1);\n    mb_log("IF1 ALT1 initial: %s (%d)", libusb_error_name(r), r);\n    if (r) goto cleanup;\n    usleep(20000);\n    r = libusb_set_interface_alt_setting(h, IF_DATA, 0);\n    mb_log("IF1 ALT0 configure: %s (%d)", libusb_error_name(r), r);\n    if (r) goto cleanup;')
 replace('    if (r < 0) goto cleanup;\n\n    usleep(20000);\n    libusb_set_interface_alt_setting(h, IF_DATA, 1);\n    usleep(20000);', '    if (r < 0 || mb_parameters(ntb, (size_t)r, &limits)) {\n        mb_log("invalid/unsupported NTB parameters, returned=%d", r);\n        goto cleanup;\n    }\n    mb_log("NTB16 rx=%u tx=%u NDP=%u payload=%u divisor=%u remainder=%u alignment=%u formats=0x%x",\n           limits.rx_max, limits.tx_max, limits.ndp, limits.payload,\n           mb_u16(ntb+20), mb_u16(ntb+22), mb_u16(ntb+24), limits.formats);\n    /* A device advertising NTB16 only already has the required format. */\n    if (limits.formats & 2) {\n        r = libusb_control_transfer(h, 0x21, 0x84, 0, IF_CTRL, NULL, 0, 3000);\n        mb_log("SET_NTB_FORMAT(16): %d", r);\n        if (r != 0) goto cleanup;\n    }\n    unsigned char input_size[4];\n    mb_p32(input_size, limits.rx_max);\n    r = libusb_control_transfer(h, 0x21, 0x86, 0, IF_CTRL, input_size, 4, 3000);\n    mb_log("SET_NTB_INPUT_SIZE(%u): %d", limits.rx_max, r);\n    if (r != 4) goto cleanup;\n    usleep(20000);\n    r = libusb_set_interface_alt_setting(h, IF_DATA, 1);\n    mb_log("IF1 ALT1 data: %s (%d)", libusb_error_name(r), r);\n    if (r) goto cleanup;\n    usleep(20000);')

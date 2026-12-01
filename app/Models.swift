@@ -51,7 +51,7 @@ struct ModemState: Decodable {
     var activationUpdatedUtc: String
 }
 enum ConnectionMode: String {
-    case ready, returning, standby, active, preparing, reconnecting, waiting, closing, disabled, warning
+    case ready, returning, standby, active, preparing, reconnecting, waiting, recovery, closing, disabled, warning
     var title: String {
         switch self {
         case .ready: return "LTE 已就绪"
@@ -61,6 +61,7 @@ enum ConnectionMode: String {
         case .preparing: return "正在连接 LTE"
         case .reconnecting: return "正在重新连接 LTE"
         case .waiting: return "等待接入模块"
+        case .recovery: return "模块处于 USB 恢复模式"
         case .closing: return "正在关闭 LTE"
         case .disabled: return "LTE 未启用"
         case .warning: return "连接需要检查"
@@ -103,12 +104,16 @@ struct Snapshot {
     var dataText: String {
         if mode == .returning { return "正在结束" }
         if mode == .ready { return "未建立 · 待命" }
+        if mode == .recovery { return "不可用" }
         return dataConnected ? "已连接" : enabled && modulePresent==true ? "连接中" : "未连接"
     }
     var litBars: Int { connected ? min(4,max(0,bars ?? 0)) : 0 }
-    var moduleText: String { modulePresent.map { $0 ? "已接入" : "未接入" } ?? "未知" }
+    var moduleText: String {
+        if mode == .recovery { return "USB 恢复模式" }
+        return modulePresent.map { $0 ? "已接入" : "未接入" } ?? "未知"
+    }
     var simText: String {
-        guard enabled && modulePresent != false else { return "—" }
+        guard enabled && modulePresent != false && mode != .recovery else { return "—" }
         switch simState {
         case 1: return "已就绪"
         case 2: return "未插卡"
@@ -119,7 +124,7 @@ struct Snapshot {
         }
     }
     var carrierText: String {
-        guard enabled && modulePresent != false else { return "—" }
+        guard enabled && modulePresent != false && mode != .recovery else { return "—" }
         if let name=providerName, !name.isEmpty {
             if name.uppercased()=="CHN-UNICOM" { return "中国联通" }
             return name
@@ -128,7 +133,7 @@ struct Snapshot {
         return "读取中"
     }
     var registrationText: String {
-        guard enabled && modulePresent != false else { return "—" }
+        guard enabled && modulePresent != false && mode != .recovery else { return "—" }
         switch registrationState {
         case 3, 5: return "已注册"
         case 4: return "漫游"
@@ -183,6 +188,9 @@ enum SnapshotReader {
             result.mode = .reconnecting;result.detail="正在结束旧 LTE 会话，随后重新初始化"
         } else if state.phase=="waiting_module" {
             result.mode = .waiting;result.detail="接入 Magic Bay LTE 后将自动初始化"
+        } else if state.phase=="usb_recovery" {
+            result.mode = .recovery
+            result.detail = "模块未提供 LTE 接口。断电重插后会自动检查。"
         } else if state.phase=="return_check" {
             result.mode = .warning;result.detail="蜂窝数据已关闭，当前联网检查未通过"
         } else if state.phase=="returning" {
@@ -332,6 +340,9 @@ func runModelChecks() {
     precondition(ready.mode == .ready && ready.connected && !ready.dataConnected && ready.dataText=="未建立 · 待命")
     var absent=readyState;absent.phase="waiting_module"
     precondition(SnapshotReader.interpret(absent,now:now,processAlive:true).mode == .waiting)
+    var recovery=readyState;recovery.phase="usb_recovery"
+    let recoveredMode=SnapshotReader.interpret(recovery,now:now,processAlive:true)
+    precondition(recoveredMode.mode == .recovery && recoveredMode.dataText == "不可用" && !recoveredMode.connected)
     readyState.phase="returning"
     precondition(SnapshotReader.interpret(readyState,now:now,processAlive:true).mode == .returning)
     precondition(SnapshotReader.interpret(state,now:now,processAlive:false).mode == .disabled)

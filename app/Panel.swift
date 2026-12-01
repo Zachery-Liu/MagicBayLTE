@@ -69,7 +69,7 @@ struct LTEPanel: View {
                     .buttonStyle(.plain).help("刷新 LTE 状态")
                 Menu {
                     Button("重新连接 LTE") { model.reconnect() }
-                        .disabled(model.busy || !model.snapshot.enabled)
+                        .disabled(model.busy || !s.enabled || s.mode == .recovery)
                     Divider()
                     Link("运营商服务 ↗", destination: URL(string:"https://aoac.lenovoconnect.com/")!)
                     Divider()
@@ -124,11 +124,13 @@ struct LTEPanel: View {
                     }
                     SoftCard {
                         VStack(spacing:13) {
-                            row("cable.connector","模块",s.moduleText,good:s.modulePresent==true)
+                            row("cable.connector","模块",s.moduleText,
+                                good:s.modulePresent == true && s.mode != .recovery)
                             row("simcard","SIM 卡",s.simText,good:s.simState==1 && s.enabled)
                             Divider().opacity(0.6)
                             row("antenna.radiowaves.left.and.right","运营商",s.carrierText)
-                            row("cellularbars","网络",s.enabled && s.modulePresent != false ? s.networkType+" · "+s.registrationText : "—")
+                            row("cellularbars","网络",s.enabled && s.modulePresent != false && s.mode != .recovery ?
+                                s.networkType+" · "+s.registrationText : "—")
                             row("link","数据连接",s.dataText,good:s.dataConnected)
 
                         }

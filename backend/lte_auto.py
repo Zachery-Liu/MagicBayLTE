@@ -456,6 +456,8 @@ def run(observe=False, duration=0, exercise=False):
             hardware=events.snapshot()
             sequence=hardware.get('module_sequence',0)
             present=hardware.get('module_present')
+            recovery=hardware.get('module_recovery',False)
+            can_start=present is not False and not recovery
             if type(sequence) is int and sequence!=module_sequence:
                 module_sequence=sequence
                 traffic.sample(engine)
@@ -466,9 +468,12 @@ def run(observe=False, duration=0, exercise=False):
                 for key in ('interface','engine_pid','engine_birth','engine_log','engine_mode','connection_error'):
                     state.pop(key,None)
                 failures=0
-                retry_at=now+(1 if present is True else 0)
+                retry_at=now+(1 if can_start and present is True else 0)
                 state['connection_started_utc']=datetime.now(timezone.utc).isoformat()
-                log('USB module '+('attached; immediate fresh initialization' if present else 'removed; await attachment'))
+                if recovery:
+                    log('USB module exposed QHSUSB__BULK instead of MBIM; waiting for normal USB mode')
+                else:
+                    log('USB module '+('attached; immediate fresh initialization' if present else 'removed; await attachment'))
             if engine.process and engine.process.poll() is not None:
                 log('LTE engine exited; network state released')
                 traffic.sample(engine)
@@ -479,7 +484,7 @@ def run(observe=False, duration=0, exercise=False):
                 failures += 1
                 state['connection_started_utc'] = datetime.now(timezone.utc).isoformat()
                 retry_at = now+min(30, 2**min(failures, 5))
-            if engine.process is None and present is not False and now>=retry_at:
+            if engine.process is None and can_start and now>=retry_at:
                 try:
                     state.update(phase='starting', retry_count=failures)
                     write_state(state)
@@ -567,7 +572,7 @@ def run(observe=False, duration=0, exercise=False):
                 if not application_ok:
                     raise RuntimeError('Self-test application request through current proxy failed')
                 exercise_phases.add(phase)
-            state.update(retry_count=failures, phase=('waiting_module' if present is False else 'LTE' if engine.active else 'return_check' if return_pending else 'ready' if engine.monitoring else 'standby' if engine.data_ready else 'retrying'),
+            state.update(retry_count=failures, phase=('usb_recovery' if recovery else 'waiting_module' if present is False else 'LTE' if engine.active else 'return_check' if return_pending else 'ready' if engine.monitoring else 'standby' if engine.data_ready else 'retrying'),
                          active=engine.active, physical_interface=best, physical_health=results,
                          lte_health=lte_good, proxy=compatibility, route=actual_route,
                          failed_observations=policy.failed, recovered_observations=policy.recovered,
@@ -578,7 +583,7 @@ def run(observe=False, duration=0, exercise=False):
             write_state(state)
             # Recovery is sampled faster; physical interface events interrupt either wait.
             delay=2 if policy.active else 5
-            if engine.process is None and present is not False:
+            if engine.process is None and can_start:
                 delay=min(delay,max(0.1,retry_at-time.monotonic()))
             wait_for_observation(events,delay)
         if exercise and exercise_phases != {'standby','active','returned'}:
@@ -623,7 +628,7 @@ def main(argv=None):
             print('自动备用 LTE 当前未运行。')
         else:
             descriptions={'starting':'正在准备 LTE','standby':'Wi-Fi/有线优先，LTE 待命',
-                          'LTE':'当前由 LTE 提供联网','ready':'LTE 已就绪，数据会话未建立','waiting_module':'等待模块接入，将自动初始化','return_check':'LTE 数据已关闭，正在核对原网络','retrying':'LTE 暂未就绪，等待重试'}
+                          'LTE':'当前由 LTE 提供联网','ready':'LTE 已就绪，数据会话未建立','waiting_module':'等待模块接入，将自动初始化','usb_recovery':'模块处于 USB 恢复模式，等待恢复正常模式','return_check':'LTE 数据已关闭，正在核对原网络','retrying':'LTE 暂未就绪，等待重试'}
             print('自动备用已启用：'+descriptions.get(state.get('phase'),state.get('phase','unknown')))
             if state.get('observe_only'):
                 print('当前仅观察，不会自动接管。')
@@ -669,7 +674,7 @@ def main(argv=None):
         deadline=time.monotonic()+50
         while process.poll() is None and time.monotonic()<deadline:
             state=alive()
-            if state and state.get('phase') in ('ready','standby','LTE','retrying','waiting_module'):
+            if state and state.get('phase') in ('ready','standby','LTE','retrying','waiting_module','usb_recovery'):
                 print('自动备用 LTE 已启动：'+state['phase']+'。详见 auto-state.json。')
                 return 0
             time.sleep(0.25)

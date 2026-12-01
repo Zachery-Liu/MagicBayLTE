@@ -16,6 +16,7 @@ class NetworkEvents:
         self.thread=None
         self.closing=False
         self.module_present=None
+        self.module_recovery=False
         self.module_sequence=0
         try:
             self.process=subprocess.Popen([str(executable)],stdin=subprocess.PIPE,
@@ -32,10 +33,12 @@ class NetworkEvents:
                     self.ready=True
                 elif line.strip()=='NETWORK_CHANGE':
                     self.notify()
-                elif line.strip() in ('MODEM_PRESENT','MODEM_ABSENT'):
-                    self.notify_module(line.strip()=='MODEM_PRESENT')
+                elif line.strip() in ('MODEM_PRESENT','MODEM_ABSENT','MODEM_RECOVERY'):
+                    self.notify_module(line.strip()!='MODEM_ABSENT', recovery=line.strip()=='MODEM_RECOVERY')
                 elif line.strip()=='MODEM_OBSERVER_UNAVAILABLE':
-                    with self.condition: self.module_present=None
+                    with self.condition:
+                        self.module_present=None
+                        self.module_recovery=False
         except (OSError,ValueError) as error:
             if not self.closing: self.error=str(error)
         finally:
@@ -49,9 +52,10 @@ class NetworkEvents:
             self.last_utc=datetime.now(timezone.utc).isoformat()
             self.condition.notify_all()
 
-    def notify_module(self,present):
+    def notify_module(self,present,recovery=False):
         with self.condition:
             self.module_present=present
+            self.module_recovery=recovery
             self.module_sequence+=1
             self.sequence+=1
             self.last_utc=datetime.now(timezone.utc).isoformat()
@@ -69,6 +73,7 @@ class NetworkEvents:
             return {'available':self.ready,'event_count':self.sequence,
                     'last_event_utc':self.last_utc,'error':self.error,
                     'module_present':self.module_present if self.ready else None,
+                    'module_recovery':self.ready and self.module_recovery,
                     'module_sequence':self.module_sequence}
 
     def close(self):

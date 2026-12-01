@@ -254,8 +254,11 @@ class Supervisor(unittest.TestCase):
                 self.process=None;self.info=None;self.active=False;return True
             def switch(self,*args):raise AssertionError('USB events must not select LTE as system exit')
         events=Mock()
-        events.snapshot.side_effect=lambda:{'available':True,'module_present':observations[min(round_number[0],len(observations)-1)][0],
-            'module_sequence':observations[min(round_number[0],len(observations)-1)][1]}
+        def snapshot():
+            present, sequence, *mode = observations[min(round_number[0],len(observations)-1)]
+            return {'available':True,'module_present':present,'module_sequence':sequence,
+                    'module_recovery':bool(mode and mode[0])}
+        events.snapshot.side_effect=snapshot
         def wait(_events,delay):
             round_number[0]+=1;clock[0]+=max(.1,delay)
             if round_number[0]==reconnect_at:auto.RECONNECT=True
@@ -287,6 +290,17 @@ class Supervisor(unittest.TestCase):
         calls,states=self.simulate_hotplug([(False,1)]*3)
         self.assertEqual(calls,[])
         self.assertIn('waiting_module',[s['phase'] for s in states])
+
+    def test_recovery_personality_blocks_attempts_and_normal_reenumeration_resumes(self):
+        calls,states=self.simulate_hotplug(
+            [(True,1,True),(True,1,True),(True,1,True),(True,3),(True,3)],
+            reconnect_at=1)
+        starts=[call for call in calls if call[0]=='start']
+        self.assertEqual(len(starts),1)
+        self.assertTrue(starts[0][2])
+        phases=[state['phase'] for state in states]
+        self.assertIn('usb_recovery',phases)
+        self.assertLess(phases.index('usb_recovery'),phases.index('ready'))
 
     def test_attach_bypasses_existing_retry_and_reenumeration_replaces_live_handle(self):
         calls,states=self.simulate_hotplug([(None,0),(True,1),(True,1),(True,3),(True,3)],fail_first=True)
