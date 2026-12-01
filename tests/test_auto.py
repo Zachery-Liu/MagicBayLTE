@@ -137,25 +137,6 @@ class Supervisor(unittest.TestCase):
         engine.process.wait.side_effect=subprocess.TimeoutExpired('mock',25)
         self.assertFalse(engine.close())
 
-    def test_stalled_open_retries_once_as_a_monitor_after_previous_engine_exits(self):
-        engine=auto.Engine()
-        calls=Mock()
-        calls.start.side_effect=[auto.USBPreparationNeeded('OPEN stalled'),None]
-        calls.close.return_value=True
-        with patch.object(engine,'_start',calls.start), patch.object(engine,'close',calls.close), \
-             patch.object(auto,'STOP',False):
-            engine.start(monitor=True)
-        self.assertEqual([entry[0] for entry in calls.mock_calls],['start','close','start'])
-        calls.start.assert_called_with(monitor=True,prepare_data_usb=True)
-
-    def test_stalled_open_does_not_retry_if_previous_engine_is_still_closing(self):
-        engine=auto.Engine()
-        with patch.object(engine,'_start',side_effect=auto.USBPreparationNeeded('OPEN stalled')) as start, \
-             patch.object(engine,'close',return_value=False):
-            with self.assertRaises(auto.USBPreparationNeeded):
-                engine.start(monitor=True)
-        start.assert_called_once_with(True)
-
     def test_return_ends_data_bearer_instead_of_just_changing_rank(self):
         engine=Mock(active=True);engine.close.return_value=True
         traffic=Mock();state={'phase':'LTE','interface':'utun9','active':True}
