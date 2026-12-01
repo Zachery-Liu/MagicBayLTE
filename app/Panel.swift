@@ -224,7 +224,7 @@ struct LTEPanel: View {
             Link("运营商服务 ↗", destination: URL(string: "https://aoac.lenovoconnect.com/")!)
             Divider()
             Button("打开 LTE 日志") { model.openLogs() }
-            Toggle("登录时显示图标", isOn: Binding(get: { model.loginEnabled }, set: { model.setLogin($0) }))
+            Toggle("登录时启动", isOn: Binding(get: { model.loginEnabled }, set: { model.setLogin($0) }))
             Divider()
             Button(updates.hasUpdate ? "有可用更新…" : "检查更新…") { updates.show() }
             Button("关于与开源许可证") { AboutWindow.show() }
@@ -304,10 +304,10 @@ private struct PanelCardStyle: GroupBoxStyle {
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .background(.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(.primary.opacity(0.04))
+                    .strokeBorder(.primary.opacity(0.03))
                     .allowsHitTesting(false)
             }
     }

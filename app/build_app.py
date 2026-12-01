@@ -55,7 +55,7 @@ def main():
         shutil.copyfile(ROOT/source, contents/'Resources/Licenses'/target)
     info={'CFBundleName':'Magic Bay LTE','CFBundleDisplayName':'Magic Bay LTE',
           'CFBundleIdentifier':'local.magicbay.lte.menu','CFBundleExecutable':'Magic Bay LTE',
-          'CFBundlePackageType':'APPL','CFBundleShortVersionString':'1.4.7','CFBundleVersion':'16',
+          'CFBundlePackageType':'APPL','CFBundleShortVersionString':'1.4.8','CFBundleVersion':'17',
           'CFBundleIconFile':'AppIcon','LSUIElement':True,'LSMinimumSystemVersion':'13.0',
           'NSHighResolutionCapable':True,'NSPrincipalClass':'NSApplication'}
     (contents/'Info.plist').write_bytes(plistlib.dumps(info))

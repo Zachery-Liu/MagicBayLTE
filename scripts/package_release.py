@@ -13,7 +13,7 @@ import tempfile
 import xml.etree.ElementTree as ET
 
 BASE = Path(__file__).resolve().parents[1]
-VERSION = '1.4.7'
+VERSION = '1.4.8'
 IDENTIFIER = 'io.github.zachery-liu.magicbaylte'
 RUNTIME = ('lte_auto.py', 'failover_policy.py', 'magicbay_lte_managed',
            'lte_helper.py', 'network_events.py', 'magicbay_network_watch', 'lte_service.py',

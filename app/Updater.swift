@@ -18,16 +18,19 @@ import Combine
     private let defaults: UserDefaults
     private let client: ReleaseClient
     private let current: ReleaseVersion?
+    private let presentAutomaticUpdate: @MainActor (UpdateModel) -> Void
     private var timer: Timer?
     private var started = false
     var currentVersion: String { client.currentVersion }
     var hasUpdate: Bool { release != nil }
 
-    init(defaults: UserDefaults = .standard, client: ReleaseClient? = nil) {
+    init(defaults: UserDefaults = .standard, client: ReleaseClient? = nil,
+         presentAutomaticUpdate: (@MainActor (UpdateModel) -> Void)? = nil) {
         self.defaults = defaults
         let version = Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "0.0.0"
         self.client = client ?? ReleaseClient(currentVersion:version)
         current = ReleaseVersion(self.client.currentVersion)
+        self.presentAutomaticUpdate = presentAutomaticUpdate ?? { UpdateWindow.show(model: $0, activate: false) }
         automatic = defaults.object(forKey:"updates.automatic") as? Bool ?? true
         lastChecked = defaults.object(forKey:"updates.lastSuccess") as? Date
         if let data = defaults.data(forKey:"updates.cached"), let cached = try? ReleaseClient.decode(data),
@@ -50,10 +53,10 @@ import Combine
     }
     func checkIfDue() {
         if UpdatePolicy.isDue(enabled:automatic,lastAttempt:defaults.object(forKey:"updates.lastAttempt") as? Date) {
-            check()
+            check(automatically: true)
         }
     }
-    func check() {
+    func check(automatically: Bool = false) {
         guard !checking else { return }
         checking = true
         message = "正在检查更新…"
@@ -72,6 +75,7 @@ import Combine
                 if let newest = response.release, newest.version > current {
                     release = newest
                     message = "发现新版本 \(newest.version)"
+                    if automatically && automatic { presentIfNew(newest.version) }
                 } else {
                     release = nil
                     message = response.release == nil ? "GitHub 上暂时没有正式发行版。" : "已是最新正式版本。"
@@ -80,6 +84,12 @@ import Combine
                 message = (error as? ReleaseError)?.localizedDescription ?? "暂时无法连接 GitHub，请检查网络后重试。"
             }
         }
+    }
+    private func presentIfNew(_ version: ReleaseVersion) {
+        let key = "updates.lastPresentedVersion"
+        if let last = defaults.string(forKey: key).flatMap(ReleaseVersion.init), last >= version { return }
+        defaults.set(version.description, forKey: key)
+        presentAutomaticUpdate(self)
     }
     func show(checkNow: Bool = true) {
         UpdateWindow.show(model:self)
@@ -121,7 +131,7 @@ struct UpdateView: View {
             Divider()
             Toggle("自动检查更新",isOn:$model.automatic).toggleStyle(.switch)
                 .font(.callout)
-            Text("应用运行时每天检查一次正式版，发现更新会在 LTE 面板提示。")
+            Text("应用运行时每天检查一次正式版。每个新版本只自动弹窗提示一次。")
                 .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
             HStack {
                 if let checked = model.lastChecked {
@@ -139,17 +149,22 @@ struct UpdateView: View {
 
 @MainActor enum UpdateWindow {
     private static var window: NSWindow?
-    static func show(model: UpdateModel) {
+    static func show(model: UpdateModel, activate: Bool = true) {
         if window == nil {
             let controller = NSHostingController(rootView: UpdateView(model: model))
             let created = NSWindow(contentViewController: controller)
             created.title = "Magic Bay LTE · 软件更新"
             created.styleMask = [.titled, .closable]
             created.isReleasedWhenClosed = false
-            created.center()
             window = created
         }
-        window?.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps:true)
+        guard let window = window else { return }
+        if !window.isVisible { window.center() }
+        if activate {
+            window.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps:true)
+        } else if !window.isVisible {
+            window.orderFrontRegardless()
+        }
     }
 }

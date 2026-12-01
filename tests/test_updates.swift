@@ -1,10 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // All HTTP is intercepted by URLProtocol. No hardware, installer or live network.
 import Foundation
-import SwiftUI
-
-// Production obtains the same tint from Panel.swift; the updater tests have no LTE dependencies.
-let cellularGreen = Color.green
 
 final class MockReleaseProtocol: URLProtocol {
     private static let lock = NSLock()
@@ -56,6 +52,54 @@ final class MockReleaseProtocol: URLProtocol {
         let deadline = Date().addingTimeInterval(5)
         while model.checking && Date() < deadline { try await Task.sleep(nanoseconds:10_000_000) }
         precondition(!model.checking,"Update request did not finish")
+    }
+    @MainActor static func checkAutomaticPrompts(client: ReleaseClient) async throws {
+        let suite = "MagicBayLTE.UpdatePromptTests." + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var shown: [ReleaseVersion] = []
+        let present: @MainActor (UpdateModel) -> Void = { model in
+            let update = model.release!
+            precondition(model.message.contains(update.version.description))
+            shown.append(update.version)
+        }
+        let first = ReleaseVersion("1.4.10")!
+        let second = ReleaseVersion("1.4.11")!
+        let model = UpdateModel(defaults: defaults, client: client, presentAutomaticUpdate: present)
+        MockReleaseProtocol.configure(200, fixture(), headers: ["ETag": "\"release-1\""])
+        model.checkIfDue()
+        try await finish(model)
+        precondition(shown == [first])
+
+        let relaunched = UpdateModel(defaults: defaults, client: client, presentAutomaticUpdate: present)
+        defaults.removeObject(forKey: "updates.lastAttempt")
+        MockReleaseProtocol.configure(304)
+        relaunched.checkIfDue()
+        try await finish(relaunched)
+        precondition(shown == [first] && relaunched.hasUpdate)
+
+        defaults.removeObject(forKey: "updates.lastAttempt")
+        MockReleaseProtocol.configure(200, fixture(tag: "v1.4.11", package: false))
+        relaunched.checkIfDue()
+        relaunched.automatic = false
+        try await finish(relaunched)
+        precondition(shown == [first] && relaunched.release?.version == second)
+
+        defaults.removeObject(forKey: "updates.lastAttempt")
+        relaunched.automatic = true
+        try await finish(relaunched)
+        precondition(shown == [first, second])
+
+        MockReleaseProtocol.configure(200, fixture(tag: "v1.4.12", package: false))
+        relaunched.check()
+        try await finish(relaunched)
+        precondition(shown == [first, second] && relaunched.release?.version == ReleaseVersion("1.4.12"))
+
+        defaults.removeObject(forKey: "updates.lastAttempt")
+        MockReleaseProtocol.configure(200, fixture(prerelease: true))
+        relaunched.checkIfDue()
+        try await finish(relaunched)
+        precondition(shown == [first, second])
     }
     @MainActor static func main() async throws {
         if CommandLine.arguments.contains("--live") {
@@ -143,6 +187,8 @@ final class MockReleaseProtocol: URLProtocol {
         model.check(); try await finish(model)
         precondition(!model.hasUpdate && model.message.contains("没有正式发行版"))
         precondition(defaults.data(forKey:"updates.cached") == nil)
+        try await checkAutomaticPrompts(client: client)
+        print("PASS: one automatic popup per version across relaunch, newer releases, opt-out in flight and manual checks")
         print("PASS: numeric versions, stable-only releases, trusted links, daily schedule/opt-out, ETag/304, HTTP/offline errors, single request, cached updates and current-version suppression")
     }
 }
