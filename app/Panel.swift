@@ -299,16 +299,17 @@ private struct PanelIconLabelStyle: LabelStyle {
 }
 
 private struct PanelCardStyle: GroupBoxStyle {
+    @Environment(\.colorScheme) private var colorScheme
+
     func makeBody(configuration: Configuration) -> some View {
+        let fill = colorScheme == .dark ? Color.white : Color.black
         configuration.content
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay {
+            .background {
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(.primary.opacity(0.03))
-                    .allowsHitTesting(false)
+                    .fill(fill.opacity(0.035))
             }
     }
 }
