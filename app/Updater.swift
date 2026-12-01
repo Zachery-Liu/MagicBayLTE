@@ -102,9 +102,13 @@ struct UpdateView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing:13) {
-                Image(systemName:"arrow.down.circle").font(.largeTitle).foregroundStyle(.secondary)
+                Image(nsImage: NSImage(named: NSImage.applicationIconName) ?? NSImage())
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 40, height: 40)
+                    .accessibilityHidden(true)
                 VStack(alignment:.leading,spacing:5) {
-                    Text("软件更新").font(.title2)
+                    Text("Magic Bay LTE 软件更新").font(.title2)
                     Text("当前版本 \(model.currentVersion)").font(.subheadline).foregroundStyle(.secondary)
                 }
                 Spacer()
