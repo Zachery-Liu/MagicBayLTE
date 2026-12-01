@@ -2,6 +2,8 @@
 
 需要 Intel macOS、Apple Xcode Command Line Tools、Python 3.9+、clang、swiftc、make、pkgbuild 和 productbuild。无需 Homebrew，无需联网下载依赖。
 
+发行版菜单栏应用使用 Xcode 26 和 macOS 26 SDK 构建，以采用 macOS Tahoe 的新版系统控件外观。使用 Xcode 26 本地构建时，可为 `app/build_app.py` 设置 `DEVELOPER_DIR`。应用的最低部署目标仍是 macOS 13。
+
 ```sh
 python3 scripts/build.py
 python3 app/build_app.py

@@ -29,14 +29,12 @@ def main():
     with tempfile.TemporaryDirectory(prefix='magicbay-menu-build-') as temporary:
         directory=Path(temporary)
         run(['clang','-target','x86_64-apple-macosx13.0','-O2','-Wall','-Wextra','-Werror','-c','Telemetry.c','-o',str(directory/'Telemetry.o')])
-        run(['clang','-target','x86_64-apple-macosx13.0','-fobjc-arc','-Wall','-Wextra','-Werror',
-             '-c','NativeGlass.m','-o',str(directory/'NativeGlass.o')])
         cache=ROOT/'build/cache/swift'
         cache.mkdir(exist_ok=True)
         # The URLProtocol fixture intercepts every HTTP request: no live GitHub access.
         run(['swiftc','-module-cache-path',str(cache),'-swift-version','5','-target','x86_64-apple-macosx13.0',
-             '-import-objc-header','NativeGlass.h','GlassSurface.swift','UpdateCore.swift','Updater.swift',
-             str(ROOT/'tests/test_updates.swift'),str(directory/'NativeGlass.o'),
+             'UpdateCore.swift','Updater.swift',
+             str(ROOT/'tests/test_updates.swift'),
              '-o',str(directory/'test_updates')])
         run([str(directory/'test_updates')])
         (ROOT/'build/validation').mkdir(exist_ok=True)
@@ -44,8 +42,8 @@ def main():
         (ROOT/'build/validation/test_updates').chmod(0o755)
         run(['swiftc','-module-cache-path',str(cache),'-O','-swift-version','5','-target','x86_64-apple-macosx13.0',
              '-import-objc-header','Bridging.h','Models.swift','AppModel.swift','Panel.swift','GitHubMark.swift','About.swift',
-             'GlassSurface.swift','UpdateCore.swift','Updater.swift','main.swift',
-             str(directory/'Telemetry.o'),str(directory/'NativeGlass.o'),'-framework','AppKit','-framework','SwiftUI','-framework','IOKit','-framework','ServiceManagement',
+             'UpdateCore.swift','Updater.swift','main.swift',
+             str(directory/'Telemetry.o'),'-framework','AppKit','-framework','SwiftUI','-framework','IOKit','-framework','ServiceManagement',
              '-o',str(contents/'MacOS/Magic Bay LTE')])
         run(['swiftc','-module-cache-path',str(cache),'make_icon.swift','-o',str(directory/'make_icon')])
         run([str(directory/'make_icon'),str(directory/'AppIcon.iconset')])
@@ -63,7 +61,7 @@ def main():
     (contents/'Info.plist').write_bytes(plistlib.dumps(info))
     run(['/usr/bin/codesign','--force','--sign','-','--identifier',info['CFBundleIdentifier'],str(APP)])
     run([str(contents/'MacOS/Magic Bay LTE'),'--self-test'])
-    sources=['Bridging.h','Telemetry.h','Telemetry.c','NativeGlass.h','NativeGlass.m','GlassSurface.swift',
+    sources=['Bridging.h','Telemetry.h','Telemetry.c',
              'Models.swift','AppModel.swift','Panel.swift','GitHubMark.swift','About.swift',
              'UpdateCore.swift','Updater.swift','main.swift','make_icon.swift','build_app.py','Assets/GitHubMark.svg','Assets/LICENSE-Octicons.txt']
     manifest={'app':str(APP),'backend_modified':False,

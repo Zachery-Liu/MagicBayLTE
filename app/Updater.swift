@@ -90,88 +90,64 @@ import Combine
 struct UpdateView: View {
     @ObservedObject var model: UpdateModel
     var body: some View {
-        VStack(alignment:.leading,spacing:18) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(spacing:13) {
-                Image(systemName:"arrow.down.circle").font(.system(size:34,weight:.light)).foregroundStyle(cellularGreen)
+                Image(systemName:"arrow.down.circle").font(.largeTitle).foregroundStyle(.secondary)
                 VStack(alignment:.leading,spacing:5) {
-                    Text("软件更新").font(.system(size:23,weight:.bold,design:.rounded))
+                    Text("软件更新").font(.title2)
                     Text("当前版本 \(model.currentVersion)").font(.subheadline).foregroundStyle(.secondary)
                 }
                 Spacer()
                 if model.checking { ProgressView().controlSize(.small) }
             }
-            Text(model.message).font(.system(size:13,weight:.medium)).fixedSize(horizontal:false,vertical:true)
+            Text(model.message).font(.callout).fixedSize(horizontal:false,vertical:true)
             if let release = model.release {
                 ScrollView {
                     Text(release.notes.isEmpty ? "此版本未提供更新说明。" : release.notes)
-                        .font(.system(size:12)).textSelection(.enabled)
-                        .frame(maxWidth:.infinity,alignment:.leading).padding(14)
-                }.frame(height:200).background(Color.primary.opacity(0.045),in:RoundedRectangle(cornerRadius:14))
+                        .font(.callout).textSelection(.enabled)
+                        .frame(maxWidth:.infinity,alignment:.leading).padding(.trailing)
+                }.frame(height: 160)
                 HStack {
                     Link("发行页面 ↗",destination:release.page)
                     Spacer()
                     if let url = release.package {
-                        Link("下载安装包 ↗",destination:url).buttonStyle(.borderedProminent).tint(cellularGreen)
+                        Link("下载安装包 ↗",destination:url).buttonStyle(.borderedProminent)
                     }
-                }.font(.system(size:12))
+                }.font(.callout)
                 Text(release.package == nil ? "此发行版尚未提供 Intel 安装包，可前往发行页面查看。" :
                      "下载后打开安装包完成更新，需要管理员授权。若正使用 LTE，请先连接其他可用网络。")
-                    .font(.system(size:11)).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                    .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
             }
-            if model.release == nil { Spacer(minLength:0) }
             Divider()
-            Toggle("自动检查更新",isOn:$model.automatic).toggleStyle(.switch).controlSize(.small).tint(cellularGreen)
-                .font(.system(size:12))
+            Toggle("自动检查更新",isOn:$model.automatic).toggleStyle(.switch)
+                .font(.callout)
             Text("应用运行时每天检查一次正式版，发现更新会在 LTE 面板提示。")
-                .font(.system(size:11)).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
             HStack {
                 if let checked = model.lastChecked {
                     Text("上次检查 \(checked.formatted(date:.abbreviated,time:.shortened))")
-                        .font(.system(size:10)).foregroundStyle(.tertiary)
+                        .font(.footnote).foregroundStyle(.tertiary)
                 } else {
-                    Link("GitHub Releases ↗",destination:ReleaseClient.releasesPage).font(.system(size:11))
+                    Link("GitHub Releases ↗",destination:ReleaseClient.releasesPage).font(.footnote)
                 }
                 Spacer()
                 Button(model.checking ? "检查中…" : "检查更新") { model.check() }.disabled(model.checking)
             }
-        }.padding(26).frame(width:470,height:model.hasUpdate ? 610 : 320,alignment:.topLeading)
+        }.padding().frame(width: 430).fixedSize(horizontal: false, vertical: true)
     }
 }
 
 @MainActor enum UpdateWindow {
     private static var window: NSWindow?
-    private static var observation: AnyCancellable?
     static func show(model: UpdateModel) {
         if window == nil {
-            let surface = glassSurface(UpdateView(model:model),fallback:.regularMaterial,cornerRadius:18)
-            let size = NSSize(width:470,height:model.hasUpdate ? 610 : 320)
-            let created = NSWindow(
-                contentRect:NSRect(origin:.zero,size:size),styleMask:[.titled,.closable],
-                backing:.buffered,defer:false
-            )
-            created.contentViewController = surface.controller
+            let controller = NSHostingController(rootView: UpdateView(model: model))
+            let created = NSWindow(contentViewController: controller)
             created.title = "Magic Bay LTE · 软件更新"
-            if surface.isGlass {
-                created.isOpaque = false
-                created.backgroundColor = .clear
-                created.styleMask.insert(.fullSizeContentView)
-                created.titlebarAppearsTransparent = true
-                created.titleVisibility = .hidden
-            }
-            created.setContentSize(size)
+            created.styleMask = [.titled, .closable]
             created.isReleasedWhenClosed = false
             created.center()
             window = created
-            observation = model.$release.map { $0 == nil ? 320 : 610 }.removeDuplicates().sink { [weak created] height in
-                DispatchQueue.main.async {
-                    guard let created = created else { return }
-                    let top = created.frame.maxY
-                    created.setContentSize(NSSize(width:470,height:CGFloat(height)))
-                    var frame = created.frame
-                    frame.origin.y = top - frame.height
-                    created.setFrame(frame,display:true)
-                }
-            }
         }
         window?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps:true)
