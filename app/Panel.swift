@@ -58,62 +58,87 @@ struct LTEPanel: View {
                 }
             }
 
-            VStack(alignment: .leading, spacing: 4) {
-                Text(statusTitle).font(.headline)
-                Text(model.busy ? "正在更新连接设置" : snapshot.detail)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            LabeledContent("启用 LTE") {
-                if model.busy { ProgressView().controlSize(.small) }
-                Toggle("启用 LTE", isOn: Binding(
-                    get: { model.desiredEnabled ?? snapshot.enabled },
-                    set: { model.setEnabled($0) }
-                ))
-                .labelsHidden()
-                .toggleStyle(.switch)
-                .disabled(model.busy || !snapshot.installed)
-            }
-
-            Divider()
-
-            VStack(spacing: 6) {
-                statusRow("模块", "cable.connector", snapshot.moduleText)
-                statusRow("SIM 卡", "simcard", snapshot.simText)
-                statusRow("运营商", "antenna.radiowaves.left.and.right", snapshot.carrierText)
-                statusRow("网络", "cellularbars", network)
-                statusRow("数据连接", "link", snapshot.dataText)
-
-                LabeledContent {
-                    Text(signal).monospacedDigit().foregroundStyle(.secondary)
+            GroupBox {
+                HStack(spacing: 8) {
                     Image(nsImage: cellularIcon(snapshot))
-                        .accessibilityLabel("蜂窝信号 \(snapshot.litBars) 格，共 4 格")
-                    Button(model.signalBusy ? "检测中…" : "检测") { model.detectSignal() }
-                        .disabled(model.signalBusy || !snapshot.enabled || !snapshot.modemAvailable || snapshot.modulePresent != true)
-                        .help("立即检测 LTE 信号")
-                } label: {
-                    Label("信号", systemImage: "waveform")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 28, height: 23)
+                        .foregroundStyle(snapshot.connected ? Color.green : Color.secondary)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(statusTitle).font(.headline)
+                        Text(model.busy ? "正在更新连接设置" : snapshot.detail)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 0)
                 }
+            }
 
-                if let updated = snapshot.signalUpdated {
+            GroupBox {
+                LabeledContent("启用 LTE") {
+                    if model.busy { ProgressView().controlSize(.small) }
+                    Toggle("启用 LTE", isOn: Binding(
+                        get: { model.desiredEnabled ?? snapshot.enabled },
+                        set: { model.setEnabled($0) }
+                    ))
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .disabled(model.busy || !snapshot.installed)
+                }
+            }
+
+            GroupBox {
+                VStack(spacing: 6) {
+                    statusRow("模块", "cable.connector", snapshot.moduleText)
+                    statusRow("SIM 卡", "simcard", snapshot.simText)
+                    Divider()
+                    statusRow("运营商", "antenna.radiowaves.left.and.right", snapshot.carrierText)
+                    statusRow("网络", "cellularbars", network)
+                    statusRow("数据连接", "link", snapshot.dataText)
+                }
+            }
+
+            GroupBox {
+                VStack(spacing: 6) {
+                    LabeledContent {
+                        Text(signal).monospacedDigit().foregroundStyle(.secondary)
+                        Image(nsImage: cellularIcon(snapshot))
+                            .accessibilityLabel("蜂窝信号 \(snapshot.litBars) 格，共 4 格")
+                        Button(model.signalBusy ? "检测中…" : "检测") { model.detectSignal() }
+                            .disabled(model.signalBusy || !snapshot.enabled || !snapshot.modemAvailable || snapshot.modulePresent != true)
+                            .help("立即检测 LTE 信号")
+                    } label: {
+                        Label("信号", systemImage: "waveform")
+                    }
+
                     HStack {
-                        Text("每 30 秒检测")
+                        Text("RSSI")
                         Spacer()
-                        Text("\(updated, style: .relative)前")
+                        if let updated = snapshot.signalUpdated {
+                            Text("每 30 秒检测 · \(updated, style: .relative)前")
+                        } else if snapshot.enabled {
+                            Text("等待模块响应")
+                        }
                     }
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+                    .accessibilityHidden(!snapshot.enabled)
                 }
             }
 
-            Divider()
-
             VStack(alignment: .leading, spacing: 6) {
                 Text("本次 LTE 流量").font(.headline)
-                traffic("下载", "arrow.down", snapshot.received, snapshot.downloadRate)
-                traffic("上传", "arrow.up", snapshot.sent, snapshot.uploadRate)
+                GroupBox {
+                    HStack(alignment: .top, spacing: 12) {
+                        traffic("下载", "arrow.down", snapshot.received, snapshot.downloadRate)
+                        Divider()
+                        traffic("上传", "arrow.up", snapshot.sent, snapshot.uploadRate)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                }
             }
 
             if let notice = model.notice {
@@ -191,15 +216,18 @@ struct LTEPanel: View {
     }
 
     private func traffic(_ title: String, _ symbol: String, _ bytes: UInt64?, _ rate: Double) -> some View {
-        LabeledContent {
-            if let bytes = bytes {
-                Text("\(readableBytes(bytes)) · \(readableBytes(UInt64(max(0, rate))))/s").monospacedDigit()
-            } else {
-                Text("—").foregroundStyle(.secondary)
-            }
-        } label: {
+        VStack(alignment: .leading, spacing: 4) {
             Label(title, systemImage: symbol)
+                .foregroundStyle(.secondary)
+            Text(readableBytes(bytes))
+                .font(.title3)
+                .monospacedDigit()
+            Text(bytes == nil ? "—" : "\(readableBytes(UInt64(max(0, rate))))/s")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func detailRow(_ title: String, _ value: String) -> some View {
